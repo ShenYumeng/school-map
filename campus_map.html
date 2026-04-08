@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>神木市实验中学 · 校园手绘地图导览</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #dce2cf;
+            font-family: 'Segoe UI', 'Roboto', 'Noto Sans', system-ui, 'Microsoft YaHei', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            position: fixed;
+        }
+        .map-container { position: relative; width: 100%; height: 100%; background: #f5efdf; }
+        #campusMap { width: 100%; height: 100%; background: #e9e0ce; }
+        .bottom-nav {
+            position: absolute;
+            bottom: 20px;
+            left: 16px;
+            right: 16px;
+            background: rgba(255, 248, 235, 0.96);
+            backdrop-filter: blur(12px);
+            border-radius: 48px;
+            padding: 8px 12px;
+            display: flex;
+            justify-content: space-around;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            z-index: 1000;
+            border: 1px solid rgba(220, 180, 110, 0.5);
+            gap: 4px;
+        }
+        .nav-item {
+            flex: 1;
+            text-align: center;
+            padding: 8px 0;
+            font-weight: 600;
+            font-size: 0.8rem;
+            color: #5c3e1f;
+            border-radius: 40px;
+            transition: all 0.2s;
+            cursor: pointer;
+            background: transparent;
+            white-space: nowrap;
+        }
+        .nav-item.active { background: #d9b48b; color: white; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .custom-popup .leaflet-popup-content-wrapper {
+            background: #fffef7;
+            border-radius: 32px;
+            box-shadow: 0 20px 35px rgba(0, 0, 0, 0.25);
+            padding: 0;
+            border: 1px solid #ecd9aa;
+            max-width: 320px;
+            width: 280px;
+        }
+        .custom-popup .leaflet-popup-content { margin: 0; padding: 0; width: 100% !important; }
+        .popup-card { padding: 18px 16px 20px; }
+        .popup-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #2a6b3c;
+            border-left: 5px solid #f5a623;
+            padding-left: 12px;
+            margin-bottom: 12px;
+        }
+        .popup-photo {
+            background: #ede3cf;
+            border-radius: 24px;
+            min-height: 140px;
+            margin: 12px 0 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border: 1px dashed #b9925a;
+        }
+        .popup-photo img { width: 100%; height: auto; max-height: 150px; object-fit: cover; display: block; }
+        .photo-placeholder-text { padding: 24px 12px; text-align: center; color: #ab7e48; font-size: 0.75rem; }
+        .popup-desc { font-size: 0.85rem; line-height: 1.45; color: #3b2c1c; margin: 12px 0 18px; max-height: 200px; overflow-y: auto; }
+        .close-popup-btn {
+            background: #d9b48b;
+            color: white;
+            border: none;
+            border-radius: 60px;
+            padding: 8px 0;
+            width: 100%;
+            font-weight: bold;
+            font-size: 0.9rem;
+            cursor: pointer;
+            margin-top: 8px;
+        }
+        .close-popup-btn:hover { background: #b87a44; }
+        .gesture-hint {
+            position: absolute;
+            bottom: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(8px);
+            padding: 5px 14px;
+            border-radius: 60px;
+            color: white;
+            font-size: 0.7rem;
+            pointer-events: none;
+            z-index: 999;
+            white-space: nowrap;
+        }
+        @media (max-width: 600px) {
+            .nav-item { font-size: 0.65rem; padding: 6px 0; }
+            .popup-title { font-size: 1.3rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="map-container">
+    <div id="campusMap"></div>
+    <div class="bottom-nav">
+        <div class="nav-item active" data-category="all">🏫 校园总览</div>
+        <div class="nav-item" data-category="teaching">📖 教学核心</div>
+        <div class="nav-item" data-category="life">🍽️ 生活服务</div>
+        <div class="nav-item" data-category="dorm">🏠 静园公寓</div>
+        <div class="nav-item" data-category="sports">⚽ 运动操场</div>
+    </div>
+    <div class="gesture-hint">👆 双指可移动和缩放地图</div>
+</div>
+
+<script>
+// ======================= 照片路径配置（全部为 PNG 格式）=======================
+const PHOTO_MAP = {
+    chunhui: "images/春晖楼.png",
+    litang: "images/礼堂内部.png",
+    heban: "images/合班教室内部.png",
+    boxue: "images/博学楼.png",
+    liyun: "images/励耘楼.png",
+    qizhi: "images/功能教室.png",
+    liuyuan: "images/餐厅内部.png",
+    gym: "images/体育馆.png",
+    playground: "images/操场.png",
+    jingyuan_apt: "images/宿舍1.png",
+    jingyuan_apt2: "images/宿舍2.png",
+    library: "images/图书馆.png",
+    clinic: "images/诊所1.png",
+    jingxing: "images/致远楼.png",
+    zhiyuan: "images/致远楼.png",
+    peide: "images/功能教室.png",
+    guanlitai: "images/操场2.png",
+    kindergarten: ""
+};
+
+// ======================= 建筑数据（原始坐标基于 1200×900 设计稿）=======================
+const buildingsDataRaw = [
+    { id: "chunhui", name: "🏛️ 春晖楼", category: "teaching", x: 580, y: 720, desc: "“谁言寸草心，报得三春晖”。春晖楼是学校行政与教师办公核心，寓意学校对学生的培育之恩。楼名由教师集体提议，寄托殷切期望。左侧为初中部致远楼、景行楼；右侧为高中部博学楼、励耘楼。" },
+    { id: "litang", name: "🎭 学校礼堂", category: "teaching", x: 580, y: 640, desc: "总容量800人，举办科技文化艺术节、成语大赛、表彰典礼、专家讲座等。舞台灯光音响一流，每年艺术节学生科创作品与文艺汇演在此绽放。" },
+    { id: "heban", name: "📖 合班教室", category: "teaching", x: 500, y: 570, desc: "容量400人的阶梯教室，适合中型教学活动。心理健康讲座、教师入职培训、全校观摩课均在此举行，提前感受大学氛围，互动视野极佳。" },
+    { id: "boxue", name: "📐 博学楼", category: "teaching", x: 800, y: 550, desc: "“博学而笃志，切问而近思”。高二年级主教学楼，内设普通教室、微课教室、音乐教室、实验室。配备电子班牌与智慧校园系统。" },
+    { id: "liyun", name: "🌾 励耘楼", category: "teaching", x: 800, y: 610, desc: "“励耘”取勤勉耕耘之意，高一新生在此扎根基础，稳步成长。每间教室均配备智慧互动屏，助力数字化教学。" },
+    { id: "qizhi", name: "💡 启智楼", category: "teaching", x: 800, y: 670, desc: "启迪智慧、开发潜能。设有科创实验室、STEAM教室及个性化辅导室，是学生探索兴趣的第二课堂。" },
+    { id: "liuyuan", name: "🍽️ 柳园餐厅", category: "life", x: 460, y: 480, desc: "取大柳塔“柳”字，生机盎然。共3层，容纳1600名学生。每日固定营养套餐+点菜服务，智慧刷脸支付，便捷安全。" },
+    { id: "gym", name: "🏀 体育馆", category: "sports", x: 580, y: 480, desc: "两层场馆：1楼乒乓球场地+无人机教室；2楼篮球馆与羽毛球场。雨雪天气正常上课，满足社团及竞赛需求。" },
+    { id: "playground", name: "🏟️ 标准操场", category: "sports", x: 450, y: 350, desc: "400米标准塑胶跑道、足球场。体育课、运动会、体育生特训场地。我校体育教师团队定制化训练，市级比赛屡获佳绩。" },
+    { id: "jingyuan_apt", name: "🏠 静园公寓", category: "dorm", x: 530, y: 410, desc: "共17层，14-17层为教师公寓（拎包入住），1-9层为学生6人间宿舍（独立卫浴、阳台、木质床）。每层配生活老师，6台洗衣机+6台烘干机，直饮水暖气充足。" },
+    { id: "jingyuan_apt2", name: "🏘️ 静园公寓二号楼", category: "dorm", x: 620, y: 390, desc: "初中部学生公寓，8层共280间6人标准宿舍，安静舒适，配备同样高标准生活设施。" },
+    { id: "library", name: "📚 图书馆·校史角", category: "teaching", x: 280, y: 550, desc: "藏书3万余册，涵盖学科、文学、科普。校史角记录2023年6月开工、4个月封顶的建设奇迹，政企协同铸造旗舰校。师资队伍：正高级、特级教师+985/211硕士团队，公费师范生占比30%。" },
+    { id: "clinic", name: "🏥 校园诊所", category: "life", x: 190, y: 470, desc: "通过卫健局审核，设医务室、处置室等五大功能区。臧敏主治医师（三甲经验）、杨琴护师等专职团队，配备AED、吸氧机，百种药品。工作日8:00-18:00接诊+24h应急，建立健康档案。" },
+    { id: "jingxing", name: "🌸 景行楼", category: "teaching", x: 340, y: 680, desc: "“高山仰止，景行行止”。初中部核心教学楼，地上5层，34间智慧教室及功能室，2024年10月开工仅221天交付。" },
+    { id: "zhiyuan", name: "🎯 致远楼", category: "teaching", x: 260, y: 740, desc: "宁静致远，初中部另一主楼，与景行楼相邻，营造沉静求学氛围。" },
+    { id: "peide", name: "🌿 培德楼", category: "teaching", x: 200, y: 620, desc: "培育品德，涵养德行。学生发展指导中心、心理辅导室、社团活动室所在地。" },
+    { id: "guanlitai", name: "🎙️ 观礼台", category: "sports", x: 710, y: 370, desc: "运动会、大型集会主席台，俯瞰操场，记录青春汗水。" },
+    { id: "kindergarten", name: "🧸 附属幼儿园", category: "life", x: 900, y: 780, desc: "教职工子女优质学前教育，温馨有爱。" }
+];
+
+// 底图实际尺寸 (1536x1024)
+const IMG_W = 1536;
+const IMG_H = 1024;
+// 原始设计尺寸 (坐标基于 1200x900)
+const BASE_W = 1200;
+const BASE_H = 900;
+const scaleX = IMG_W / BASE_W;
+const scaleY = IMG_H / BASE_H;
+
+const buildingsData = buildingsDataRaw.map(b => ({
+    ...b,
+    x: b.x * scaleX,
+    y: b.y * scaleY
+}));
+
+// ======================= 地图初始化 =======================
+let map, markersLayer, allMarkers = [];
+
+function createPopupContent(building) {
+    const photoUrl = PHOTO_MAP[building.id] || "";
+    let photoHtml = "";
+    if (photoUrl) {
+        photoHtml = `<img src="${photoUrl}" alt="${building.name}" style="width:100%; border-radius:20px;" onerror="this.parentElement.innerHTML='<div class=\'photo-placeholder-text\'>📸 图片加载失败<br>请检查路径: ${photoUrl}</div>';">`;
+    } else {
+        photoHtml = `<div class="photo-placeholder-text">🖼️ ${building.name} 照片预留位<br><span style="font-size:11px;">请在 PHOTO_MAP 中添加路径</span></div>`;
+    }
+    const container = document.createElement('div');
+    container.className = 'popup-card';
+    container.innerHTML = `
+        <div class="popup-title">${building.name}</div>
+        <div class="popup-photo">${photoHtml}</div>
+        <div class="popup-desc">${building.desc}</div>
+        <button class="close-popup-btn">返回</button>
+    `;
+    setTimeout(() => {
+        const btn = container.querySelector('.close-popup-btn');
+        if (btn) btn.addEventListener('click', () => map.closePopup());
+    }, 0);
+    return container;
+}
+
+function initMap() {
+    const bgUrl = "images/高中地图全景导览.png";
+    const bounds = [[0, 0], [IMG_H, IMG_W]];
+
+    map = L.map('campusMap', {
+        crs: L.CRS.Simple,
+        minZoom: 0.6,
+        maxZoom: 3,
+        zoomSnap: 0.2,
+        dragging: true
+    });
+
+    const imgOverlay = L.imageOverlay(bgUrl, bounds, { opacity: 1 }).addTo(map);
+    imgOverlay.on('error', function() {
+        console.error("底图加载失败，请确认 images/高中地图全景导览.png 是否存在");
+        const canvas = document.createElement('canvas');
+        canvas.width = IMG_W;
+        canvas.height = IMG_H;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = "#f0ead8";
+        ctx.fillRect(0, 0, IMG_W, IMG_H);
+        ctx.strokeStyle = "#c0aa7a";
+        for (let i = 0; i < IMG_W; i += 50) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i, IMG_H);
+            ctx.stroke();
+            ctx.moveTo(0, i);
+            ctx.lineTo(IMG_W, i);
+            ctx.stroke();
+        }
+        ctx.fillStyle = "#886e44";
+        ctx.font = "16px sans-serif";
+        ctx.fillText("底图未加载成功，请检查图片路径", 400, 450);
+        const fallbackUrl = canvas.toDataURL();
+        L.imageOverlay(fallbackUrl, bounds).addTo(map);
+    });
+
+    map.setView([IMG_H/2, IMG_W/2], 1.2);
+    map.fitBounds(bounds);
+
+    markersLayer = L.layerGroup().addTo(map);
+    allMarkers = [];
+    buildingsData.forEach(b => {
+        const iconHtml = `<div style="background:#f9eec1; border:2px solid #bd8a44; border-radius:40px; padding:4px 12px; font-size:13px; font-weight:bold; color:#4c2f14; white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,0.2);">${b.name.length>8 ? b.name.slice(0,7)+".." : b.name}</div>`;
+        const icon = L.divIcon({ html: iconHtml, iconSize: [null, null], popupAnchor: [0, -12] });
+        const marker = L.marker([b.y, b.x], { icon }).bindPopup(createPopupContent(b), { className: 'custom-popup', maxWidth: 300 });
+        marker.buildingData = b;
+        allMarkers.push(marker);
+        marker.addTo(markersLayer);
+    });
+    map.on('click', () => map.closePopup());
+}
+
+function filterMarkers(category) {
+    markersLayer.clearLayers();
+    const filtered = category === 'all' ? allMarkers : allMarkers.filter(m => m.buildingData.category === category);
+    filtered.forEach(m => m.addTo(markersLayer));
+    document.querySelectorAll('.nav-item').forEach(item => {
+        if (item.dataset.category === category) item.classList.add('active');
+        else item.classList.remove('active');
+    });
+}
+
+// 启动
+initMap();
+document.querySelectorAll('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => filterMarkers(btn.dataset.category));
+});
+filterMarkers('all');
+setTimeout(() => {
+    const chun = allMarkers.find(m => m.buildingData.id === 'chunhui');
+    if (chun) chun.openPopup();
+}, 500);
+</script>
+</body>
+</html>
